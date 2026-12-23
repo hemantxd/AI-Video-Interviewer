@@ -22,22 +22,22 @@ def build_answer_evaluation_user_prompt(
     competency: str,
     evaluation_criteria: list[str] | dict[str, Any] | None,
     answer_text: str,
+    reference_context: str = "",
 ) -> str:
     fenced_answer = fence_untrusted_text("candidate_answer", answer_text)
-    criteria_str = json.dumps(evaluation_criteria or [], ensure_ascii=False)
+    criteria_str = json.dumps(evaluation_criteria or [], ensure_ascii=False, separators=(",", ":"))
+    ref_block = ""
+    if reference_context and reference_context.strip():
+        ref_block = f"Reference context (RAG):\n{fence_untrusted_text('reference_context', reference_context.strip())}\n"
     return (
-        f"Target role: {target_role}\n"
-        f"Question ({category}, {difficulty}, competency={competency}): {question_text}\n"
-        f"Evaluation criteria: {criteria_str}\n\n"
-        f"Candidate answer:\n{fenced_answer}\n\n"
-        "Score this answer and return JSON with:\n"
-        "- score_out_of_10 (0.0 to 10.0)\n"
-        "- what_went_well (list of specific points)\n"
-        "- what_was_missing_or_incorrect (list of specific gaps)\n"
-        "- concise_explanation (2-3 sentences citing evidence from the answer)\n"
-        "- suggested_improvement (actionable suggestion)\n"
-        "- relevant_competency (string)\n"
-        "- dimension_scores: object with keys technical_knowledge, problem_solving, communication, practical_experience, role_alignment (each 0-100)."
+        f"Role: {target_role}\n"
+        f"Q ({category}, {difficulty}, {competency}): {question_text}\n"
+        f"Criteria: {criteria_str}\n"
+        f"{ref_block}"
+        f"Answer:\n{fenced_answer}\n\n"
+        "Return JSON: score_out_of_10 (0-10), what_went_well (list), what_was_missing_or_incorrect (list), "
+        "concise_explanation (1-2 sentences), suggested_improvement, relevant_competency, "
+        "dimension_scores {technical_knowledge, problem_solving, communication, practical_experience, role_alignment} (0-100)."
     )
 
 

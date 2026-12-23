@@ -13,6 +13,7 @@ from app.models.interview import Interview
 from app.models.report import Report
 from app.schemas.evaluation import QuestionFeedbackOut, ReportResponse
 from app.services.evaluation_engine import EvaluationEngineService, compute_weighted_scores
+from app.services.rag_service import RAGService
 
 logger = get_logger(__name__)
 
@@ -29,9 +30,13 @@ def utcnow() -> datetime:
 class ReportGeneratorService:
     """Generates and retrieves immutable final interview evaluation reports."""
 
-    def __init__(self, llm_client: LLMServiceProtocol) -> None:
+    def __init__(
+        self,
+        llm_client: LLMServiceProtocol,
+        rag_service: RAGService | None = None,
+    ) -> None:
         self.llm_client = llm_client
-        self.evaluation_engine = EvaluationEngineService(llm_client)
+        self.evaluation_engine = EvaluationEngineService(llm_client, rag_service=rag_service)
 
     def get_or_generate_report(self, db: Session, interview_id: UUID) -> ReportResponse:
         interview = db.get(Interview, interview_id)

@@ -1,5 +1,6 @@
 from app.models.answer import Answer
 from app.models.candidate import Candidate
+from app.models.document_chunk import DocumentChunk
 from app.models.interview import Interview
 from app.models.question import Question
 from app.models.report import Report
@@ -14,4 +15,5 @@ __all__ = [
     "Question",
     "Answer",
     "Report",
+    "DocumentChunk",
 ]

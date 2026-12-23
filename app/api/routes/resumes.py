@@ -5,12 +5,14 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import (
     enforce_upload_rate_limit,
+    get_embedding_client,
     get_llm_client,
     get_optional_current_user,
 )
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
+from app.integrations.gemini_embeddings import EmbeddingClientProtocol
 from app.integrations.groq_client import LLMServiceProtocol
 from app.models.candidate import Candidate
 from app.models.user import User
@@ -20,6 +22,7 @@ from app.schemas.resume import (
     ResumeUploadResponse,
     StructuredResumeProfile,
 )
+from app.services.rag_service import RAGService
 from app.services.resume_analyzer import ResumeService
 
 router = APIRouter(tags=["resumes"])
@@ -37,6 +40,7 @@ async def upload_resume(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
     llm_client: LLMServiceProtocol = Depends(get_llm_client),
+    embedding_client: EmbeddingClientProtocol = Depends(get_embedding_client),
     current_user: User | None = Depends(get_optional_current_user),
 ) -> ResumeUploadResponse:
     candidate = db.get(Candidate, candidate_id)
@@ -49,7 +53,8 @@ async def upload_resume(
             raise ForbiddenError("You do not have access to this candidate.")
 
     content = await file.read()
-    service = ResumeService(settings=settings, llm_client=llm_client)
+    rag_service = RAGService(settings=settings, embedding_client=embedding_client)
+    service = ResumeService(settings=settings, llm_client=llm_client, rag_service=rag_service)
     resume = service.upload_and_process(
         db,
         candidate=candidate,

@@ -11,6 +11,7 @@ from app.models.candidate import Candidate
 from app.models.interview import Interview
 from app.models.question import Question
 from app.schemas.evaluation import AnswerEvaluationLLMOutput
+from app.services.rag_service import RAGService
 
 logger = get_logger(__name__)
 
@@ -64,8 +65,13 @@ def compute_weighted_scores(
 class EvaluationEngineService:
     """Evaluates candidate answers using Groq and computes deterministic weighted scores."""
 
-    def __init__(self, llm_client: LLMServiceProtocol) -> None:
+    def __init__(
+        self,
+        llm_client: LLMServiceProtocol,
+        rag_service: RAGService | None = None,
+    ) -> None:
         self.llm_client = llm_client
+        self.rag_service = rag_service
 
     def evaluate_interview_answers(self, db: Session, interview: Interview) -> list[tuple[Question, Answer | None]]:
         if interview.status not in {"evaluating", "failed", "in_progress"}:
@@ -100,6 +106,18 @@ class EvaluationEngineService:
             ans = answer_by_qid.get(q.id)
             if ans is not None and ans.evaluation is None:
                 try:
+                    reference_context = ""
+                    if self.rag_service and self.rag_service.is_enabled:
+                        query_text = f"{candidate.target_role} {q.competency} {q.question_text[:200]}"
+                        reference_context = self.rag_service.retrieve_context(
+                            db,
+                            query=query_text,
+                            user_id=interview.user_id or candidate.user_id,
+                            resume_id=interview.resume_id,
+                            interview_id=interview.id,
+                            top_k=2,
+                            max_chars=700,
+                        )
                     eval_result: AnswerEvaluationLLMOutput = self.llm_client.evaluate_answer(
                         target_role=candidate.target_role,
                         question_text=q.question_text,
@@ -108,6 +126,7 @@ class EvaluationEngineService:
                         competency=q.competency,
                         evaluation_criteria=q.evaluation_criteria,
                         answer_text=ans.answer_text,
+                        reference_context=reference_context,
                     )
                     # Normalize dimension scores deterministically
                     normalized_dims = {

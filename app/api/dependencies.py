@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.core.exceptions import UnauthorizedError
 from app.core.security import decode_access_token, get_client_ip, rate_limiter
 from app.integrations.beyond_presence import BeyondPresenceAdapter, VideoAdapterProtocol
+from app.integrations.gemini_embeddings import EmbeddingClientProtocol, GeminiEmbeddingClient
 from app.integrations.groq_client import GroqLLMClient, LLMServiceProtocol
 from app.models.user import User
 
@@ -16,6 +17,10 @@ AUTH_COOKIE_NAME = "ai_interviewer_session"
 
 def get_llm_client(settings: Settings = Depends(get_settings)) -> LLMServiceProtocol:
     return GroqLLMClient(settings=settings)
+
+
+def get_embedding_client(settings: Settings = Depends(get_settings)) -> EmbeddingClientProtocol:
+    return GeminiEmbeddingClient(settings=settings)
 
 
 def get_video_adapter(settings: Settings = Depends(get_settings)) -> VideoAdapterProtocol:

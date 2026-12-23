@@ -29,6 +29,7 @@ class InterviewCreateRequest(BaseModel):
     resume_id: UUID
     mode: Literal["text", "video"] = "text"
     question_count: int = Field(default=8, ge=3, le=12)
+    job_description: str | None = Field(default=None, max_length=12000)
     rubric_weights: dict[str, float] | None = None
 
     @field_validator("rubric_weights")

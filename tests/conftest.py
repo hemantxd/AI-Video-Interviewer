@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.dependencies import get_llm_client, get_video_adapter
+from app.api.dependencies import get_embedding_client, get_llm_client, get_video_adapter
 from app.core.config import Settings, get_settings
 from app.core.database import Base, build_engine, get_db
 from app.core.exceptions import LLMRateLimitError
@@ -40,6 +40,9 @@ class FakeLLMClient:
         self.fail_on_turn = False
         self.fail_on_eval = False
         self.eval_calls = 0
+        self.last_profile: dict[str, Any] | None = None
+        self.last_rag_context = ""
+        self.last_reference_context = ""
 
     def analyze_resume(
         self, *, candidate_name: str, target_role: str, resume_text: str
@@ -80,7 +83,10 @@ class FakeLLMClient:
         target_role: str,
         structured_profile: dict[str, Any],
         question_count: int,
+        rag_context: str = "",
     ) -> InterviewPlanLLMOutput:
+        self.last_profile = structured_profile
+        self.last_rag_context = rag_context
         categories = ["warmup", "warmup", "technical", "technical", "technical", "project_deep_dive", "project_deep_dive", "behavioral"]
         difficulties = ["easy", "easy", "medium", "medium", "hard", "medium", "hard", "medium"]
         questions: list[PlannedQuestionSchema] = []
@@ -128,7 +134,9 @@ class FakeLLMClient:
         competency: str,
         evaluation_criteria: list[str] | dict[str, Any] | None,
         answer_text: str,
+        reference_context: str = "",
     ) -> AnswerEvaluationLLMOutput:
+        self.last_reference_context = reference_context
         self.eval_calls += 1
         if self.fail_on_eval:
             raise LLMRateLimitError("Simulated Groq rate limit during evaluation")

@@ -15,3 +15,4 @@ class HealthResponse(BaseModel):
     database: str
     groq_configured: bool
     beyond_presence_configured: bool
+    rag_configured: bool = False

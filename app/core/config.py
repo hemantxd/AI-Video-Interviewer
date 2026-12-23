@@ -32,6 +32,13 @@ class Settings(BaseSettings):
     beyond_presence_api_url: str = "https://api.bey.dev/v1"
     beyond_presence_timeout_seconds: float = 15.0
 
+    gemini_api_key: str = ""
+    gemini_embedding_model: str = "gemini-embedding-001"
+    rag_embedding_dim: int = Field(default=768, ge=128, le=3072)
+    rag_timeout_seconds: float = 15.0
+    rag_top_k: int = Field(default=3, ge=1, le=8)
+    rag_max_context_chars: int = Field(default=1400, ge=300, le=6000)
+
     upload_dir: str = "./uploads"
     max_upload_size_mb: int = Field(default=5, ge=1, le=50)
     min_resume_text_chars: int = Field(default=80, ge=20)

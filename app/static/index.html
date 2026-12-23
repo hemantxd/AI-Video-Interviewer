@@ -1462,6 +1462,11 @@
               </div>
 
               <div class="field">
+                <label for="setup-jd">Job Description <span class="muted" style="font-weight:400;">(optional — enables RAG matching)</span></label>
+                <textarea id="setup-jd" rows="3" maxlength="12000" placeholder="Paste key role requirements or job description to ground questions and evaluation..."></textarea>
+              </div>
+
+              <div class="field">
                 <label>Interview Mode</label>
                 <div class="mode-grid">
                   <button type="button" id="mode-text" class="mode-card selected" onclick="selectMode('text')">
@@ -2282,16 +2287,19 @@
           fd.append('file', file);
           const resume = await api(`/candidates/${cand.candidate_id}/resume`, { method: 'POST', body: fd });
 
+          const jd = ($('setup-jd') ? $('setup-jd').value : '').trim();
+          const ivPayload = {
+            candidate_id: cand.candidate_id,
+            resume_id: resume.resume_id,
+            mode: state.selectedMode,
+            question_count: qcount,
+          };
+          if (jd) ivPayload.job_description = jd;
           setPrepStep(3);
           const iv = await api('/interviews', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              candidate_id: cand.candidate_id,
-              resume_id: resume.resume_id,
-              mode: state.selectedMode,
-              question_count: qcount,
-            }),
+            body: JSON.stringify(ivPayload),
           });
 
           state.interviewId = iv.interview_id;
@@ -2829,6 +2837,7 @@
         $('side-interview').classList.add('hidden');
         $('side-report').classList.add('hidden');
         $('setup-role').value = '';
+        if ($('setup-jd')) $('setup-jd').value = '';
         clearSelectedPdf();
         $('answer-input').value = '';
         updateCharCount();
@@ -2846,7 +2855,9 @@
           $('health-dot').classList.add(ok ? 'ok' : 'warn');
           $('health-text').textContent = ok ? 'System Ready' : 'Degraded';
           $('side-health-dot').classList.add(ok ? 'ok' : 'warn');
-          $('side-health-text').textContent = ok ? 'API & DB Ready' : 'Degraded';
+          $('side-health-text').textContent = ok
+            ? (h.rag_configured ? 'API, DB & RAG Ready' : 'API & DB Ready')
+            : 'Degraded';
         })
         .catch(() => {
           $('health-dot').classList.add('warn');

@@ -10,6 +10,7 @@ from app.models.candidate import Candidate
 from app.models.interview import Interview
 from app.models.question import Question
 from app.models.resume import Resume
+from app.services.rag_service import RAGService, compact_profile_for_prompt
 
 logger = get_logger(__name__)
 
@@ -32,8 +33,13 @@ def can_transition(current_status: str, next_status: str) -> bool:
 class InterviewPlannerService:
     """Creates interview sessions and generates resume- and role-aware question plans."""
 
-    def __init__(self, llm_client: LLMServiceProtocol) -> None:
+    def __init__(
+        self,
+        llm_client: LLMServiceProtocol,
+        rag_service: RAGService | None = None,
+    ) -> None:
         self.llm_client = llm_client
+        self.rag_service = rag_service
 
     def create_and_plan(
         self,
@@ -44,6 +50,8 @@ class InterviewPlannerService:
         mode: str,
         question_count: int,
         rubric_weights: dict[str, float] | None = None,
+        job_description: str | None = None,
+        user_id: UUID | None = None,
     ) -> Interview:
         candidate = db.get(Candidate, candidate_id)
         if not candidate:
@@ -80,11 +88,35 @@ class InterviewPlannerService:
         db.commit()
 
         try:
+            owner_id = user_id or candidate.user_id
+            rag_context = ""
+            if self.rag_service and self.rag_service.is_enabled:
+                jd_clean = (job_description or "").strip()
+                if jd_clean:
+                    self.rag_service.index_document(
+                        db,
+                        source_type="jd",
+                        text=jd_clean,
+                        title=f"JD: {candidate.target_role}",
+                        user_id=owner_id,
+                        interview_id=interview.id,
+                        role_tag=candidate.target_role,
+                    )
+                query_text = f"{candidate.target_role}\n{jd_clean[:400]}".strip()
+                rag_context = self.rag_service.retrieve_context(
+                    db,
+                    query=query_text,
+                    user_id=owner_id,
+                    resume_id=resume.id,
+                    interview_id=interview.id,
+                )
+
             plan = self.llm_client.generate_interview_plan(
                 candidate_name=candidate.name,
                 target_role=candidate.target_role,
-                structured_profile=resume.structured_profile,
+                structured_profile=compact_profile_for_prompt(resume.structured_profile),
                 question_count=question_count,
+                rag_context=rag_context,
             )
             planned_questions = self._deduplicate_questions(plan.questions, question_count)
             if not planned_questions:

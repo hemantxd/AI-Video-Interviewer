@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import (
     enforce_standard_rate_limit,
     get_current_user,
+    get_embedding_client,
     get_llm_client,
     get_optional_current_user,
     get_video_adapter,
@@ -16,6 +17,7 @@ from app.core.database import get_db
 from app.core.exceptions import ForbiddenError, UnauthorizedError, ValidationAppError
 from app.core.logging import interview_id_ctx
 from app.integrations.beyond_presence import PRIVACY_NOTICE, VideoAdapterProtocol
+from app.integrations.gemini_embeddings import EmbeddingClientProtocol
 from app.integrations.groq_client import LLMServiceProtocol
 from app.models.candidate import Candidate
 from app.models.interview import Interview
@@ -35,6 +37,7 @@ from app.schemas.interview import (
 )
 from app.services.interview_engine import InterviewEngineService
 from app.services.interview_planner import InterviewPlannerService
+from app.services.rag_service import RAGService
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
 
@@ -121,7 +124,9 @@ def list_my_interviews(
 def create_interview(
     payload: InterviewCreateRequest,
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
     llm_client: LLMServiceProtocol = Depends(get_llm_client),
+    embedding_client: EmbeddingClientProtocol = Depends(get_embedding_client),
     current_user: User | None = Depends(get_optional_current_user),
 ) -> InterviewResponse:
     cand = db.get(Candidate, payload.candidate_id)
@@ -131,7 +136,8 @@ def create_interview(
         if cand.user_id != current_user.id:
             raise ForbiddenError("You do not have access to this candidate.")
 
-    planner = InterviewPlannerService(llm_client=llm_client)
+    rag_service = RAGService(settings=settings, embedding_client=embedding_client)
+    planner = InterviewPlannerService(llm_client=llm_client, rag_service=rag_service)
     interview = planner.create_and_plan(
         db,
         candidate_id=payload.candidate_id,
@@ -139,6 +145,8 @@ def create_interview(
         mode=payload.mode,
         question_count=payload.question_count,
         rubric_weights=payload.rubric_weights,
+        job_description=payload.job_description,
+        user_id=current_user.id if current_user else None,
     )
     if current_user is not None:
         interview.user_id = current_user.id

@@ -54,6 +54,7 @@ class LLMServiceProtocol(Protocol):
         target_role: str,
         structured_profile: dict[str, Any],
         question_count: int,
+        rag_context: str = "",
     ) -> InterviewPlanLLMOutput: ...
 
     def generate_interviewer_response(
@@ -76,6 +77,7 @@ class LLMServiceProtocol(Protocol):
         competency: str,
         evaluation_criteria: list[str] | dict[str, Any] | None,
         answer_text: str,
+        reference_context: str = "",
     ) -> AnswerEvaluationLLMOutput: ...
 
     def generate_final_report(
@@ -150,6 +152,7 @@ class GroqLLMClient:
         messages: list[dict[str, str]],
         response_format: dict[str, Any],
         temperature: float = 0.2,
+        max_tokens: int | None = None,
     ) -> str:
         client = self._get_client()
         max_attempts = max(1, self.settings.groq_max_retries + 1)
@@ -158,12 +161,15 @@ class GroqLLMClient:
         for attempt in range(1, max_attempts + 1):
             start = time.monotonic()
             try:
-                completion = client.chat.completions.create(
-                    model=self.settings.groq_model,
-                    messages=messages,  # type: ignore[arg-type]
-                    response_format=response_format,  # type: ignore[arg-type]
-                    temperature=temperature,
-                )
+                kwargs: dict[str, Any] = {
+                    "model": self.settings.groq_model,
+                    "messages": messages,
+                    "response_format": response_format,
+                    "temperature": temperature,
+                }
+                if max_tokens is not None:
+                    kwargs["max_tokens"] = max_tokens
+                completion = client.chat.completions.create(**kwargs)
                 elapsed_ms = round((time.monotonic() - start) * 1000, 1)
                 usage = getattr(completion, "usage", None)
                 logger.info(
@@ -253,6 +259,7 @@ class GroqLLMClient:
         user_prompt: str,
         schema_cls: type[TModel],
         temperature: float = 0.2,
+        max_tokens: int | None = None,
     ) -> TModel:
         messages = [
             {"role": "system", "content": system_prompt},
@@ -273,6 +280,7 @@ class GroqLLMClient:
                 messages=messages,
                 response_format=schema_format,
                 temperature=temperature,
+                max_tokens=max_tokens,
             )
         except groq.BadRequestError:
             # Fallback to json_object mode if the configured model does not support json_schema
@@ -287,6 +295,7 @@ class GroqLLMClient:
                     messages=fallback_messages,
                     response_format=json_object_format,
                     temperature=temperature,
+                    max_tokens=max_tokens,
                 )
             except groq.BadRequestError as exc:
                 raise LLMProviderError("AI provider rejected the structured request format.") from exc
@@ -319,6 +328,7 @@ class GroqLLMClient:
                     messages=repair_messages,
                     response_format=json_object_format,
                     temperature=0.0,
+                    max_tokens=max_tokens,
                 )
                 return schema_cls.model_validate_json(_strip_markdown_fences(repaired_content))
             except (ValidationError, groq.BadRequestError) as repair_err:
@@ -339,6 +349,7 @@ class GroqLLMClient:
             user_prompt=build_resume_analysis_user_prompt(candidate_name, target_role, resume_text),
             schema_cls=StructuredResumeProfile,
             temperature=0.1,
+            max_tokens=900,
         )
 
     def generate_interview_plan(
@@ -348,6 +359,7 @@ class GroqLLMClient:
         target_role: str,
         structured_profile: dict[str, Any],
         question_count: int,
+        rag_context: str = "",
     ) -> InterviewPlanLLMOutput:
         return self._invoke_structured(
             task_name="generate_interview_plan",
@@ -357,9 +369,11 @@ class GroqLLMClient:
                 target_role=target_role,
                 structured_profile=structured_profile,
                 question_count=question_count,
+                rag_context=rag_context,
             ),
             schema_cls=InterviewPlanLLMOutput,
             temperature=0.3,
+            max_tokens=1400,
         )
 
     def generate_interviewer_response(
@@ -383,6 +397,7 @@ class GroqLLMClient:
             ),
             schema_cls=InterviewerTurnLLMOutput,
             temperature=0.4,
+            max_tokens=220,
         )
 
     def evaluate_answer(
@@ -395,6 +410,7 @@ class GroqLLMClient:
         competency: str,
         evaluation_criteria: list[str] | dict[str, Any] | None,
         answer_text: str,
+        reference_context: str = "",
     ) -> AnswerEvaluationLLMOutput:
         return self._invoke_structured(
             task_name="evaluate_answer",
@@ -407,9 +423,11 @@ class GroqLLMClient:
                 competency=competency,
                 evaluation_criteria=evaluation_criteria,
                 answer_text=answer_text,
+                reference_context=reference_context,
             ),
             schema_cls=AnswerEvaluationLLMOutput,
             temperature=0.1,
+            max_tokens=600,
         )
 
     def generate_final_report(
@@ -437,4 +455,5 @@ class GroqLLMClient:
             ),
             schema_cls=FinalReportSynthesisLLMOutput,
             temperature=0.2,
+            max_tokens=700,
         )

@@ -7,12 +7,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from app.api.routes import auth, candidates, health, interviews, reports, resumes
+from app.api.routes import auth, candidates, health, interviews, knowledge, reports, resumes
 from app.core.config import get_settings
 from app.core.database import Base, get_engine
 from app.core.exceptions import AppError
 from app.core.logging import configure_logging, get_logger, interview_id_ctx, request_id_ctx
-from app.models import Answer, Candidate, Interview, Question, Report, Resume, User  # noqa: F401
+from app.models import Answer, Candidate, DocumentChunk, Interview, Question, Report, Resume, User  # noqa: F401
 from app.schemas.common import ErrorResponse
 
 configure_logging()
@@ -96,6 +96,7 @@ def create_app() -> FastAPI:
     app.include_router(resumes.router, prefix=prefix)
     app.include_router(interviews.router, prefix=prefix)
     app.include_router(reports.router, prefix=prefix)
+    app.include_router(knowledge.router, prefix=prefix)
 
     static_index = Path(__file__).resolve().parent / "static" / "index.html"
 
